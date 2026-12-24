@@ -86,8 +86,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Stream for Receiver<S> {
 
         // No command was available, trying to read responses from the stream
         loop {
-            let new_len;
-            match self.response_size {
+            let new_len = match self.response_size {
                 // A size has already been read from the stream
                 Some(response_size) => {
                     if self.response_buffer.len() >= response_size as usize {
@@ -95,7 +94,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Stream for Receiver<S> {
                         let response = self.response_buffer.split_to(response_size as usize);
                         return Poll::Ready(Some(StreamItem::Response(response.freeze())));
                     }
-                    new_len = response_size as usize;
+                    response_size as usize
                 }
                 // Must read the size of the frame from the stream
                 None => {
@@ -104,9 +103,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Stream for Receiver<S> {
                         self.response_size = Some(len);
                         continue;
                     }
-                    new_len = std::mem::size_of::<u32>();
+                    std::mem::size_of::<u32>()
                 }
-            }
+            };
 
             let old_len = self.response_buffer.len();
 
