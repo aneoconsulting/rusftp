@@ -131,7 +131,7 @@ where
 
 #[cfg(test)]
 mod test {
-    use crate::message::test_utils::{encode_decode, fail_decode, BYTES_INVALID, BYTES_VALID};
+    use crate::message::test_utils::{BYTES_INVALID, BYTES_VALID, encode_decode, fail_decode};
 
     use super::Path;
 

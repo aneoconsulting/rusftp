@@ -24,7 +24,7 @@
 use std::borrow::Cow;
 
 use bytes::{Buf, BufMut, Bytes};
-use serde::{ser::SerializeTuple, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, ser::SerializeTuple};
 use thiserror::Error;
 
 use crate::wire::{Error, SftpDecoder, SftpEncoder};
@@ -367,10 +367,10 @@ impl Message {
             Err(err) => {
                 let mut err = DecodeError::from(err);
 
-                if buf.remaining() >= std::mem::size_of::<u8>() {
-                    if let Ok(kind) = MessageKind::try_from(buf.get_u8()) {
-                        err.kind = Some(kind);
-                    }
+                if buf.remaining() >= std::mem::size_of::<u8>()
+                    && let Ok(kind) = MessageKind::try_from(buf.get_u8())
+                {
+                    err.kind = Some(kind);
                 }
                 if buf.remaining() >= std::mem::size_of::<u32>() {
                     err.id = Some(buf.get_u32());

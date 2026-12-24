@@ -16,8 +16,8 @@
 
 use bytes::Buf;
 use serde::{
-    de::{self, IntoDeserializer, SeqAccess},
     Deserializer,
+    de::{self, IntoDeserializer, SeqAccess},
 };
 
 use crate::wire::Error;
@@ -89,7 +89,7 @@ impl<'de> SftpDecoder<'de> {
     }
 }
 
-impl<'de, 'a> de::Deserializer<'de> for &'a mut SftpDecoder<'de> {
+impl<'de> de::Deserializer<'de> for &mut SftpDecoder<'de> {
     type Error = Error;
 
     deserialize!(deserialize_any);
@@ -310,7 +310,7 @@ impl<'a, 'de> de::EnumAccess<'de> for SftpDecoderEnum<'a, 'de> {
         Ok((seed.deserialize(variant.into_deserializer())?, self.decoder))
     }
 }
-impl<'a, 'de> de::VariantAccess<'de> for &'a mut SftpDecoder<'de> {
+impl<'de> de::VariantAccess<'de> for &mut SftpDecoder<'de> {
     type Error = Error;
 
     fn unit_variant(self) -> Result<(), Self::Error> {

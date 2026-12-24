@@ -58,7 +58,7 @@ pub(super) struct SftpClientStopping<'a> {
 }
 
 impl<'a> SftpClientStopping<'a> {
-    pub(super) fn new(client: &'a mut SftpClient) -> SftpClientStopping<'_> {
+    pub(super) fn new(client: &'a mut SftpClient) -> SftpClientStopping<'a> {
         client.commands = None;
 
         // Try to unwrap the join handle into the future

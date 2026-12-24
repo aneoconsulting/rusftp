@@ -34,8 +34,8 @@ pub struct Symlink {
 #[cfg(test)]
 mod test {
     use crate::message::{
-        test_utils::{encode_decode, fail_decode},
         Path,
+        test_utils::{encode_decode, fail_decode},
     };
     use crate::wire::Error;
 

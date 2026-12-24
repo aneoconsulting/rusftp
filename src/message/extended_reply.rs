@@ -31,7 +31,7 @@ pub struct ExtendedReply {
 
 #[cfg(test)]
 mod test {
-    use crate::message::test_utils::{encode_decode, BYTES_VALID};
+    use crate::message::test_utils::{BYTES_VALID, encode_decode};
 
     use super::ExtendedReply;
     use bytes::Bytes;

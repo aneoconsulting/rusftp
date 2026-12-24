@@ -39,8 +39,8 @@ pub struct ReadDir {
 #[cfg(test)]
 mod test {
     use crate::message::{
-        test_utils::{encode_decode, fail_decode, BYTES_INVALID, BYTES_VALID},
         Handle,
+        test_utils::{BYTES_INVALID, BYTES_VALID, encode_decode, fail_decode},
     };
 
     use super::ReadDir;

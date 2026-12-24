@@ -14,7 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::{future::Future, pin::Pin, task::ready, task::Poll};
+use std::{future::Future, pin::Pin, task::Poll, task::ready};
 
 use bytes::Bytes;
 

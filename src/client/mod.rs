@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use russh::ChannelStream;
-use russh::{client::Msg, Channel};
+use russh::{Channel, client::Msg};
 use tokio::io::AsyncWrite;
 use tokio::task::JoinHandle;
 use tokio::{io::AsyncRead, sync::mpsc};
@@ -37,9 +37,9 @@ mod receiver;
 mod request;
 mod stop;
 
-pub use dir::{Dir, DIR_CLOSED};
+pub use dir::{DIR_CLOSED, Dir};
 pub use error::Error;
-pub use file::{File, FILE_CLOSED};
+pub use file::{FILE_CLOSED, File};
 pub use request::{SftpFuture, SftpReply, SftpRequest};
 use stop::SftpClientStopping;
 
@@ -49,10 +49,8 @@ use stop::SftpClientStopping;
 ///
 /// ```no_run
 /// # use std::sync::Arc;
-/// # use async_trait::async_trait;
 /// # struct ClientHandler;
 /// #
-/// # #[async_trait]
 /// # impl russh::client::Handler for ClientHandler {
 /// #    type Error = russh::Error;
 /// #    // ...

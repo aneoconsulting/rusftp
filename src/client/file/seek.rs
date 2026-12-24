@@ -16,7 +16,7 @@
 
 use std::{
     pin::Pin,
-    task::{ready, Poll},
+    task::{Poll, ready},
 };
 
 use crate::{
@@ -70,7 +70,7 @@ impl tokio::io::AsyncSeek for File {
                         return Err(std::io::Error::new(
                             std::io::ErrorKind::InvalidData,
                             "Would seek to negative position",
-                        ))
+                        ));
                     }
                 },
             }

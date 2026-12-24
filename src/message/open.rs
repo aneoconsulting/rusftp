@@ -77,8 +77,8 @@ bitflags::bitflags! {
 #[cfg(test)]
 mod test {
     use crate::message::{
-        test_utils::{encode_decode, fail_decode},
         Attrs, Path,
+        test_utils::{encode_decode, fail_decode},
     };
     use crate::wire::Error;
 
