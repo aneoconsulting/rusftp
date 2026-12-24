@@ -13,12 +13,33 @@ include = ["**/*.rs", "Cargo.toml", "LICENSE", "README.md"]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[features]
+default = ["aws-lc-rs"]
+# Crypto backend of russh: at least one is required, aws-lc-rs is used if both are enabled
+aws-lc-rs = ["russh/aws-lc-rs"]
+ring = ["russh/ring"]
+
 [dependencies]
 bitflags = { version = "2.13", features = ["serde"] }
 bytes = { version = "1.12", features = ["serde"] }
 futures = "0.3"
 log = "0.4"
-russh = "0.67"
+# Default features of russh, without the crypto backend
+russh = { version = "0.67", default-features = false, features = [
+    "flate2",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "kex-mlkem-nistp",
+    "key-ecdsa",
+    "key-mldsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
 tokio = { version = "1.55", features = ["io-util", "rt", "sync"] }

@@ -120,6 +120,13 @@ jobs:
         if: matrix.target.run
         run: |
           cargo test --all --locked --release
+      - name: Build Ring
+        run: |
+          cargo build --all --locked --no-default-features --features ring
+      - name: Test Ring
+        if: matrix.target.run
+        run: |
+          cargo test --all --locked --no-default-features --features ring
       - name: Test Miri
         if: contains(matrix.toolchain, 'nightly')
         run: |

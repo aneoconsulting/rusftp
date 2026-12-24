@@ -32,6 +32,20 @@ When I started to work on this project, there were no pure Rust async SFTP clien
 So you can take a `SftpClient`, clone it, and use it behind a shared referenced.
 You can start multiple SFTP requests concurrently, even from multiple threads.
 
+# Crypto backend
+
+The cryptography is provided by `russh`, with one of the following crate features:
+- `aws-lc-rs` (default)
+- `ring`
+
+To use `ring` instead of `aws-lc-rs`:
+
+```toml
+rusftp = { version = "0.2", default-features = false, features = ["ring"] }
+```
+
+At least one of them must be enabled. If both are enabled, `aws-lc-rs` is used.
+
 # Features
 
 - [x] Client
