@@ -41,7 +41,7 @@ The cryptography is provided by `russh`, with one of the following crate feature
 To use `ring` instead of `aws-lc-rs`:
 
 ```toml
-rusftp = { version = "0.2", default-features = false, features = ["ring"] }
+rusftp = { version = "0.3", default-features = false, features = ["ring"] }
 ```
 
 At least one of them must be enabled. If both are enabled, `aws-lc-rs` is used.
