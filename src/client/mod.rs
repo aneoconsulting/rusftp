@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 use futures::future::{Either, select};
 use russh::ChannelStream;
-use russh::{Channel, client::Msg};
+use russh::{Channel, ChannelMsg, client::Msg};
 use tokio::io::AsyncWrite;
 use tokio::task::JoinHandle;
 use tokio::{io::AsyncRead, sync::mpsc};
@@ -57,10 +57,14 @@ pub use request::{SftpFuture, SftpReply, SftpRequest};
 /// # }
 /// #
 /// # async fn dummy() -> Result<(), Box<dyn std::error::Error>> {
-/// /// Create ssh client
-/// let config = Arc::new(russh::client::Config::default());
-/// let mut ssh = russh::client::connect(config, ("localhost", 2222), ClientHandler).await?;
-/// ssh.authenticate_password("user", "pass").await?;
+/// // Create ssh client
+/// let mut config = russh::client::Config::default();
+/// // Without this, sequential reads are much slower
+/// config.nodelay = true;
+/// let mut ssh = russh::client::connect(Arc::new(config), ("localhost", 2222), ClientHandler).await?;
+/// if !ssh.authenticate_password("user", "pass").await?.success() {
+///     return Err("authentication failed".into());
+/// }
 ///
 /// // Create SFTP client
 /// let sftp = rusftp::client::SftpClient::new(&ssh).await?;
@@ -158,10 +162,35 @@ impl IntoSftpStream for ChannelStream<Msg> {
 impl IntoSftpStream for Channel<Msg> {
     type Stream = ChannelStream<Msg>;
     async fn into_sftp_stream(self) -> Result<Self::Stream, Error> {
-        // Start SFTP subsystem
-        self.request_subsystem(false, "sftp").await?;
+        // The channel must be closed if the subsystem is refused, or if the future is dropped
+        let mut guard = CloseOnDrop(Some(self));
+        let channel = guard.0.as_mut().expect("the channel is still there");
 
-        Ok(self.into_stream())
+        channel.request_subsystem(true, "sftp").await?;
+
+        // `ChannelStream` ignores the refusal, so the answer must be read before
+        loop {
+            match channel.wait().await {
+                Some(ChannelMsg::Success) => break,
+                Some(ChannelMsg::Failure) => return Err(russh::Error::RequestDenied.into()),
+                Some(ChannelMsg::Eof | ChannelMsg::Close) | None => {
+                    return Err(russh::Error::Disconnect.into());
+                }
+                Some(_) => (),
+            }
+        }
+
+        let channel = guard.0.take().expect("the channel is still there");
+        Ok(channel.into_stream())
+    }
+}
+
+/// Close the channel when dropped: `ChannelStream` does it, but `Channel` does not
+struct CloseOnDrop(Option<Channel<Msg>>);
+
+impl Drop for CloseOnDrop {
+    fn drop(&mut self) {
+        drop(self.0.take().map(Channel::into_stream));
     }
 }
 

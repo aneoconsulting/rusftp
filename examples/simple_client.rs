@@ -41,9 +41,13 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // docker run -v /tmp:/home/user/tmp -p 2222:22 --rm atmoz/sftp:alpine user:pass:1000
 
     println!("> Connect to the ssh server");
-    let config = Arc::new(russh::client::Config::default());
-    let mut ssh = russh::client::connect(config, ("127.0.0.1", 2222), Handler).await?;
-    ssh.authenticate_password("user", "pass").await?;
+    let mut config = russh::client::Config::default();
+    // Without this, sequential reads are much slower
+    config.nodelay = true;
+    let mut ssh = russh::client::connect(Arc::new(config), ("127.0.0.1", 2222), Handler).await?;
+    if !ssh.authenticate_password("user", "pass").await?.success() {
+        return Err("authentication failed".into());
+    }
 
     println!("> Start SFTP client");
     let mut sftp = SftpClient::new(ssh).await?;
