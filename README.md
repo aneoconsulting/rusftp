@@ -46,6 +46,8 @@ rusftp = { version = "0.3", default-features = false, features = ["ring"] }
 
 At least one of them must be enabled. If both are enabled, `aws-lc-rs` is used.
 
+`ring` does not support x86 targets without SSE2 (eg: `i586-unknown-linux-gnu`).
+
 # Features
 
 - [x] Client

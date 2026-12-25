@@ -120,11 +120,13 @@ jobs:
         if: matrix.target.run
         run: |
           cargo test --all --locked --release
+      # ring requires SSE2 on x86, which i586 targets do not have
       - name: Build Ring
+        if: ${{ !startsWith(matrix.target.platform, 'i586-') }}
         run: |
           cargo build --all --locked --no-default-features --features ring
       - name: Test Ring
-        if: matrix.target.run
+        if: ${{ matrix.target.run && !startsWith(matrix.target.platform, 'i586-') }}
         run: |
           cargo test --all --locked --no-default-features --features ring
       - name: Test Miri
