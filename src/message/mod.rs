@@ -530,7 +530,7 @@ SSH_FXP_READLINK: 19
 -> NAME | STATUS
 
 SSH_FXP_SYMLINK: 20
-| u32: id | u32: link path length | u8[link path length]: link path | u32: target path length | u8[target path length]: target path |
+| u32: id | u32: target path length | u8[target path length]: target path | u32: link path length | u8[link path length]: link path |
 -> STATUS
 
 SSH_FXP_STATUS: 101

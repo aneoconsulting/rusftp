@@ -347,7 +347,16 @@ reply_impl!(Attrs);
 reply_impl!(Data);
 reply_impl!(Handle);
 reply_impl!(Name);
-reply_impl!(ExtendedReply);
+
+impl SftpReply for message::ExtendedReply {
+    /// Extensions without any data to return are answered with a status
+    fn from_reply_message(msg: Message) -> Result<Self, Error> {
+        match msg {
+            Message::ExtendedReply(reply) => Ok(reply),
+            msg => <()>::from_reply_message(msg).map(|()| Self::default()),
+        }
+    }
+}
 
 /// Wrapper for [`SftpReply::from_reply_message`] that takes an empty state.
 ///

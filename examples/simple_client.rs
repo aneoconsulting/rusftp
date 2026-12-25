@@ -56,7 +56,7 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error>> {
     sftp.mkdir("/tmp/dir").await?;
 
     println!("> Create a symlink");
-    sftp.symlink("/tmp/dummy.txt", "/tmp/dir/link").await?;
+    sftp.symlink("/tmp/dir/link", "/tmp/dummy.txt").await?;
 
     println!("> Open a file for reading and writing");
     let mut file = sftp

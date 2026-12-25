@@ -75,7 +75,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Server<S> {
     }
 
     /// Reply to the request `id`
-    pub async fn reply(&mut self, id: u32, message: impl Into<Message>) {
+    pub async fn reply<M: Into<Message>>(&mut self, id: u32, message: M) {
         let frame = message.into().encode(id).expect("a valid reply");
         self.stream.write_all(&frame).await.expect("a client");
     }
