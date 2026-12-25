@@ -46,7 +46,15 @@ rusftp = { version = "0.3", default-features = false, features = ["ring"] }
 
 At least one of them must be enabled. If both are enabled, `aws-lc-rs` is used.
 
+Features are shared by the whole build: if another dependency enables the default features of `russh`
+or `rusftp`, `aws-lc-rs` is enabled and used, even with the configuration above.
+`cargo tree -e features -i russh` shows which dependency enables it.
+
+Both backends need a C compiler to build,
+and `aws-lc-rs` also needs [NASM](https://www.nasm.us/) for 32-bit x86 Windows.
+
 `ring` does not support x86 targets without SSE2 (eg: `i586-unknown-linux-gnu`).
+`aws-lc-rs` can be built for them, but the result still requires a processor with SSE2.
 
 # Performance
 

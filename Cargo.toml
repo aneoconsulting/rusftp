@@ -16,10 +16,13 @@ include = ["**/*.rs", "Cargo.toml", "LICENSE", "README.md"]
 [features]
 default = ["aws-lc-rs"]
 # Crypto backend of russh: at least one is required, aws-lc-rs is used if both are enabled
-aws-lc-rs = ["russh/aws-lc-rs"]
+# prebuilt-nasm: NASM is not required to build for Windows x86-64
+aws-lc-rs = ["russh/aws-lc-rs", "dep:aws-lc-rs", "aws-lc-rs/prebuilt-nasm"]
 ring = ["russh/ring"]
 
 [dependencies]
+# Only used to select its features
+aws-lc-rs = { version = "1.16", default-features = false, optional = true }
 bitflags = { version = "2.13", features = ["serde"] }
 bytes = { version = "1.12", features = ["serde"] }
 futures = "0.3"
@@ -42,9 +45,9 @@ russh = { version = "0.67", default-features = false, features = [
 ] }
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
-tokio = { version = "1.55", features = ["io-util", "rt", "sync"] }
+tokio = { version = "1.38", features = ["io-util", "rt", "sync"] }
 
 [dev-dependencies]
 env_logger = "0.11"
-tokio = { version = "1.55", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "1.38", features = ["macros", "rt-multi-thread", "time"] }
 tokio-test = "0.4"
