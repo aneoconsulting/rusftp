@@ -21,10 +21,10 @@ use std::{
 
 use crate::{
     client::{Error, SftpReply, SftpRequest},
-    message::{Attrs, FStat, Handle},
+    message::{Attrs, FStat},
 };
 
-use super::{File, OperationResult, PendingOperation};
+use super::{File, PendingOperation};
 
 impl tokio::io::AsyncSeek for File {
     fn start_seek(mut self: Pin<&mut Self>, position: std::io::SeekFrom) -> std::io::Result<()> {
@@ -36,15 +36,7 @@ impl tokio::io::AsyncSeek for File {
                 }
                 // Seek from end requires to stat the file first
                 std::io::SeekFrom::End(i) => {
-                    // Get the current handle, valid only if the file is not closed
-                    let Some(handle) = &self.handle else {
-                        return Err(std::io::Error::new(
-                            std::io::ErrorKind::BrokenPipe,
-                            "File was closed",
-                        ));
-                    };
-                    let handle = Handle::clone(handle);
-
+                    let handle = self.open_handle()?;
                     self.pending = PendingOperation::Seek(self.client.request_with(
                         FStat { handle }.to_request_message(),
                         i,
@@ -87,15 +79,7 @@ impl tokio::io::AsyncSeek for File {
         mut self: Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> Poll<std::io::Result<u64>> {
-        match ready!(self.pending.poll(cx)) {
-            OperationResult::Seek(seek) => {
-                if let Ok(n) = seek {
-                    self.offset = n;
-                }
-
-                Poll::Ready(seek.map_err(Into::into))
-            }
-            _ => Poll::Ready(Ok(self.offset)),
-        }
+        ready!(self.poll_pending(cx))?;
+        Poll::Ready(Ok(self.offset))
     }
 }
