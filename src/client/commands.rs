@@ -432,7 +432,7 @@ impl SftpClient {
     ///
     /// Each `readdir_handle` returns one or more file names with full file attributes for each file.
     /// The client should call `readdir_handle` repeatedly until it has found the file it is looking for
-    /// or until the server responds with a [`Status`] message indicating an error
+    /// or until the server responds with a [`Status`](crate::message::Status) message indicating an error
     /// (normally `EOF` if there are no more files in the directory).
     /// The client should then close the handle using `close`.
     ///
