@@ -37,8 +37,8 @@ pub struct Read {
 #[cfg(test)]
 mod test {
     use crate::message::{
-        test_utils::{encode_decode, fail_decode},
         Handle,
+        test_utils::{encode_decode, fail_decode},
     };
     use crate::wire::Error;
 

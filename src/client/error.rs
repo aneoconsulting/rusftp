@@ -71,9 +71,9 @@ impl From<Error> for std::io::Error {
 
                 Self::new(kind, sftp)
             }
-            Error::WireFormat(wire) => std::io::Error::new(std::io::ErrorKind::Other, wire),
+            Error::WireFormat(wire) => std::io::Error::other(wire),
             Error::Ssh(russh::Error::IO(io)) => io,
-            Error::Ssh(ssh) => std::io::Error::new(std::io::ErrorKind::Other, ssh),
+            Error::Ssh(ssh) => std::io::Error::other(ssh),
             Error::Io(io) => io,
         }
     }

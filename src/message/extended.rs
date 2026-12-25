@@ -43,7 +43,7 @@ pub struct Extended {
 
 #[cfg(test)]
 mod test {
-    use crate::message::test_utils::{encode_decode, fail_decode, BYTES_INVALID};
+    use crate::message::test_utils::{BYTES_INVALID, encode_decode, fail_decode};
 
     use super::Extended;
     use bytes::Bytes;

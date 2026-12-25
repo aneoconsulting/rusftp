@@ -15,7 +15,7 @@
 // limitations under the License.
 
 use bitflags::bitflags;
-use serde::{ser::SerializeTuple, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, ser::SerializeTuple};
 
 /// Attributes of a file or a directory.
 ///
@@ -244,7 +244,7 @@ impl<'de> Deserialize<'de> for Attrs {
 #[cfg(test)]
 mod test {
     use crate::{
-        message::test_utils::{encode_decode, fail_decode, ATTRS_VALID},
+        message::test_utils::{ATTRS_VALID, encode_decode, fail_decode},
         wire::Error,
     };
 

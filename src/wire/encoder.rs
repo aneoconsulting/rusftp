@@ -81,7 +81,7 @@ macro_rules! serialize {
     };
 }
 
-impl<'a> ser::Serializer for &'a mut SftpEncoder {
+impl ser::Serializer for &mut SftpEncoder {
     type Ok = ();
     type Error = Error;
 
@@ -274,7 +274,7 @@ serialize!(trait SerializeTupleVariant: serialize_field);
 serialize!(trait SerializeStruct: serialize_field key);
 serialize!(trait SerializeStructVariant: serialize_field key);
 
-impl<'a> ser::SerializeMap for &'a mut SftpEncoder {
+impl ser::SerializeMap for &mut SftpEncoder {
     type Ok = ();
     type Error = Error;
 

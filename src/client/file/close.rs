@@ -18,7 +18,7 @@ use std::{
     future::Future,
     pin::Pin,
     sync::Arc,
-    task::{ready, Poll},
+    task::{Poll, ready},
 };
 
 use crate::client::{Error, SftpClientStopping, SftpFuture};
@@ -75,16 +75,16 @@ enum FileClosingState<'a> {
 impl<'a> FileClosing<'a> {
     fn new(file: &'a mut File) -> Self {
         file.pending = PendingOperation::None;
-        if let Some(handle) = file.handle.take() {
-            if let Some(handle) = Arc::into_inner(handle) {
-                log::trace!("wait for closing");
-                let pending = file.client.close(handle.clone());
-                return FileClosing(FileClosingState::Closing {
-                    file,
-                    handle,
-                    pending,
-                });
-            }
+        if let Some(handle) = file.handle.take()
+            && let Some(handle) = Arc::into_inner(handle)
+        {
+            log::trace!("wait for closing");
+            let pending = file.client.close(handle.clone());
+            return FileClosing(FileClosingState::Closing {
+                file,
+                handle,
+                pending,
+            });
         };
 
         let stop = SftpClientStopping::new(&mut file.client);

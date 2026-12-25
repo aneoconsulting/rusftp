@@ -17,7 +17,7 @@
 use std::{
     future::Future,
     pin::Pin,
-    task::{ready, Poll},
+    task::{Poll, ready},
 };
 
 use crate::client::{Error, SftpClientStopping, SftpFuture};

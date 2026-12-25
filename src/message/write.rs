@@ -36,8 +36,8 @@ pub struct Write {
 #[cfg(test)]
 mod test {
     use crate::message::{
-        test_utils::{encode_decode, fail_decode},
         Data, Handle,
+        test_utils::{encode_decode, fail_decode},
     };
     use crate::wire::Error;
 
