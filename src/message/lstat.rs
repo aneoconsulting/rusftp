@@ -20,7 +20,7 @@ use crate::message::Path;
 
 /// Request to read the attributes (metadata) of a file or directory.
 ///
-/// [`LStat`] follows symbolic links.
+/// [`LStat`] *does not* follow symbolic links.
 ///
 /// It is answered with [`Attrs`](crate::message::Attrs) in case of success
 /// and [`Status`](crate::message::Status) in case of failure.

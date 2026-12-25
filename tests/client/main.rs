@@ -19,6 +19,7 @@
 // The tests need an async runtime and cryptography, which miri does not support well
 #![cfg(not(miri))]
 
+mod command;
 mod file;
 mod handle;
 mod read;

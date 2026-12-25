@@ -59,6 +59,8 @@ impl SftpClient {
     /// * `request` - Extended-request name (format: `name@domain`)
     /// * `data` - Specific data needed by the extension to intrepret the request
     ///
+    /// The reply is empty if the server only answers that the request has succeeded.
+    ///
     /// # Cancel safety
     ///
     /// It is safe to cancel the future.
@@ -130,7 +132,7 @@ impl SftpClient {
     /// async fn lstat(&self, path: impl Into<Path>) -> Result<Attrs, Error>;
     /// ```
     ///
-    /// Symbolic links are followed.
+    /// Symbolic links *are not* followed.
     ///
     /// # Arguments
     ///
@@ -309,15 +311,21 @@ impl SftpClient {
     ///
     /// It is safe to cancel the future.
     /// However, the request is actually sent before the future is returned.
+    #[deprecated(
+        since = "0.3.0",
+        note = "attributes are only used when creating a file: use `open_with_flags_attrs` instead"
+    )]
     pub fn open_with_attrs(
         &self,
         filename: impl Into<Path>,
         attrs: Attrs,
     ) -> SftpFuture<File, SftpClient> {
-        self.open_with_flags_attrs(filename, PFlags::default(), attrs)
+        self.open_with_flags_attrs(filename, PFlags::READ, attrs)
     }
 
-    /// Open a file for reading or writing.
+    /// Open a file for reading.
+    ///
+    /// Use [`open_with_flags`](Self::open_with_flags) to write to the file, or to create it.
     ///
     /// Equivalent to:
     ///
@@ -336,7 +344,7 @@ impl SftpClient {
     /// It is safe to cancel the future.
     /// However, the request is actually sent before the future is returned.
     pub fn open(&self, filename: impl Into<Path>) -> SftpFuture<File, SftpClient> {
-        self.open_with_flags_attrs(filename, PFlags::default(), Attrs::default())
+        self.open_with_flags(filename, PFlags::READ)
     }
 
     /// Open a directory for listing.
@@ -634,7 +642,7 @@ impl SftpClient {
     /// async fn stat(&self, path: impl Into<Path>) -> Result<Attrs, Error>;
     /// ```
     ///
-    /// Symbolic links *are not* followed.
+    /// Symbolic links are followed.
     ///
     /// # Arguments
     ///
@@ -660,6 +668,11 @@ impl SftpClient {
     ///
     /// * `link_path`: Path name of the symbolic link to be created
     /// * `target_path`: Target of the symbolic link
+    ///
+    /// # Compatibility
+    ///
+    /// The paths are sent in the order of OpenSSH, which most servers follow.
+    /// The servers that follow the specification instead (eg: AsyncSSH) swap the link and its target.
     ///
     /// # Cancel safety
     ///
