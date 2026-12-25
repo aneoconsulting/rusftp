@@ -21,7 +21,7 @@ use rusftp::message::{Message, Version};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
 
 pub struct Server<S> {
-    stream: S,
+    pub stream: S,
 }
 
 impl Server<DuplexStream> {

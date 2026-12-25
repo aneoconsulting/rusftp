@@ -127,16 +127,13 @@ impl SftpClient {
                 Ok(Message::Status(status)) => SftpFuture::Error(status.into()),
                 Ok(msg) => {
                     let (tx, rx) = oneshot::channel();
-                    log::trace!("Sending: {msg:?}");
                     match commands.send(super::receiver::Request(msg, tx)) {
                         Ok(()) => SftpFuture::Pending {
                             future: rx,
                             state,
                             f,
                         },
-                        Err(err) => {
-                            SftpFuture::Error(StatusCode::Failure.to_status(err.to_string()).into())
-                        }
+                        Err(err) => SftpFuture::Error(Error::connection_lost(err)),
                     }
                 }
                 Err(err) => SftpFuture::Error(err),
@@ -209,10 +206,7 @@ where
                         f(state, msg)
                     }
                     Ok(Err(err)) => Err(err),
-                    Err(_) => Err(Error::Io(std::io::Error::new(
-                        std::io::ErrorKind::ConnectionReset,
-                        "Could not get reply from SFTP client",
-                    ))),
+                    Err(err) => Err(Error::connection_lost(err)),
                 };
 
                 *self = SftpFuture::Polled;
@@ -307,9 +301,21 @@ macro_rules! reply_impl {
     };
 }
 
+/// Largest read whose reply fits in a frame, same limit as OpenSSH
+const MAX_READ_LENGTH: u32 = 255 * 1024;
+
+impl SftpRequest for message::Read {
+    type Reply = message::Data;
+
+    /// Servers can return less data than requested, so a larger read is only shortened
+    fn to_request_message(mut self) -> Result<Message, Error> {
+        self.length = self.length.min(MAX_READ_LENGTH);
+        Ok(self.into())
+    }
+}
+
 request_impl!(Open -> Handle);
 request_impl!(Close);
-request_impl!(Read -> Data);
 request_impl!(Write);
 request_impl!(LStat -> Attrs);
 request_impl!(FStat -> Attrs);

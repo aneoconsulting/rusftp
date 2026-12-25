@@ -328,6 +328,24 @@ pub struct MessageWithId<'a> {
     message: Cow<'a, Message>,
 }
 
+/// Size of the length that starts each frame
+pub(crate) const LENGTH_SIZE: usize = std::mem::size_of::<u32>();
+
+/// Maximum length of a frame, same limit as OpenSSH
+const MAX_FRAME_LENGTH: u32 = 256 * 1024;
+
+/// Position of the end of the first frame of the buffer.
+///
+/// If the length of the frame is not complete, it is the end of the length itself.
+/// So the frame is complete once the buffer reaches the returned position.
+pub(crate) fn frame_end(buf: &[u8]) -> Result<usize, Error> {
+    match buf.first_chunk().copied().map(u32::from_be_bytes) {
+        Some(length) if length > MAX_FRAME_LENGTH => Err(Error::FrameTooLarge),
+        Some(length) => Ok(LENGTH_SIZE + length as usize),
+        None => Ok(LENGTH_SIZE),
+    }
+}
+
 impl Message {
     pub fn code(&self) -> u8 {
         self.kind().code()
@@ -345,20 +363,24 @@ impl Message {
         .serialize(&mut encoder)?;
 
         // write frame length at the beginning of the frame
-        let frame_length = (encoder.buf.len() - std::mem::size_of::<u32>()) as u32;
+        let frame_length = (encoder.buf.len() - LENGTH_SIZE) as u32;
         let mut buf = encoder.buf.as_mut_slice();
         buf.put_u32(frame_length);
+        frame_end(&encoder.buf)?;
 
         Ok(encoder.buf.into())
     }
 
-    pub fn decode(mut buf: &[u8]) -> Result<(u32, Self), DecodeError> {
-        let frame_length = buf.get_u32() as usize;
-
+    /// Decode the first frame of the buffer, including its length.
+    pub fn decode(buf: &[u8]) -> Result<(u32, Self), DecodeError> {
         // Limit the read to this very frame
-        Message::decode_raw(&buf[0..frame_length])
+        let frame = buf
+            .get(..frame_end(buf)?)
+            .ok_or(crate::wire::Error::NotEnoughData)?;
+        Message::decode_raw(&frame[LENGTH_SIZE..])
     }
 
+    /// Decode the content of a frame, without its length.
     pub fn decode_raw(mut buf: &[u8]) -> Result<(u32, Self), DecodeError> {
         let mut decoder = SftpDecoder::new(buf);
 

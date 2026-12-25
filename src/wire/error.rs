@@ -31,6 +31,10 @@ pub enum Error {
     #[error("Invalid character")]
     InvalidChar,
 
+    /// The message is larger than what SFTP implementations accept
+    #[error("Frame too large")]
+    FrameTooLarge,
+
     /// Custom error
     #[error("{0}")]
     Custom(String),
