@@ -61,7 +61,7 @@ mod write;
 #[cfg(test)]
 mod test_utils;
 
-pub use attrs::{Attrs, Owner, Permisions, Time};
+pub use attrs::{Attrs, FileType, Owner, Permisions, Time};
 pub use close::Close;
 pub use data::Data;
 pub use extended::Extended;
@@ -454,6 +454,7 @@ SSH_FXP_OPEN: 3
         UIDGID: 0x00000002
         PERMISSIONS: 0x00000004
         ACMODTIME: 0x00000008
+        EXTENDED: 0x80000000 (u32: count, then pairs of strings, ignored)
 
     File type: (on permission)
         FIFO: 0x1000
@@ -462,7 +463,6 @@ SSH_FXP_OPEN: 3
         BLK: 0x6000
         REG: 0x8000
         LNK: 0xA000
-        NAM: 0x5000
 
 
 SSH_FXP_CLOSE: 4
@@ -563,7 +563,6 @@ SSH_FXP_NAME: 104
         BLK: 0x6000
         REG: 0x8000
         LNK: 0xA000
-        NAM: 0x5000
 
 SSH_FXP_ATTRS: 105
 | u32: id | u32: attr flags | {if size in flags} u64: size | {if uid/gid in flags} u32 : uid | {if uid/gid in flags} u32 : gid | {if perm in flags} u32: perms | {if acmodtime in flags} u32: atime | {if acmodtime in flags} u32: mtime |
@@ -573,6 +572,7 @@ SSH_FXP_ATTRS: 105
         UIDGID: 0x00000002
         PERMISSIONS: 0x00000004
         ACMODTIME: 0x00000008
+        EXTENDED: 0x80000000 (u32: count, then pairs of strings, ignored)
 
     File type: (on permission)
         FIFO: 0x1000
@@ -581,7 +581,6 @@ SSH_FXP_ATTRS: 105
         BLK: 0x6000
         REG: 0x8000
         LNK: 0xA000
-        NAM: 0x5000
 
 SSH_FXP_EXTENDED: 200
 | u32: id | u32: request length | u8[request length]: request | u8[frame length - 9 - request length]: data |

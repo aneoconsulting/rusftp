@@ -67,15 +67,14 @@ impl From<Error> for std::io::Error {
         match value {
             Error::Sftp(sftp) => {
                 let kind = match sftp.code {
-                    StatusCode::Ok => std::io::ErrorKind::Other,
                     StatusCode::Eof => std::io::ErrorKind::UnexpectedEof,
                     StatusCode::NoSuchFile => std::io::ErrorKind::NotFound,
                     StatusCode::PermissionDenied => std::io::ErrorKind::PermissionDenied,
-                    StatusCode::Failure => std::io::ErrorKind::Other,
                     StatusCode::BadMessage => std::io::ErrorKind::InvalidData,
                     StatusCode::NoConnection => std::io::ErrorKind::NotConnected,
                     StatusCode::ConnectionLost => std::io::ErrorKind::ConnectionReset,
                     StatusCode::OpUnsupported => std::io::ErrorKind::Unsupported,
+                    _ => std::io::ErrorKind::Other,
                 };
 
                 Self::new(kind, sftp)

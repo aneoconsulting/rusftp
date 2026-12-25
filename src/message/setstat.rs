@@ -53,7 +53,7 @@ mod test {
     fn encode_success() {
         encode_decode(
             SetStat {
-                path: Path("path".to_owned()),
+                path: Path::from("path"),
                 attrs: Attrs {
                     size: Some(0xa7735),
                     ..Default::default()

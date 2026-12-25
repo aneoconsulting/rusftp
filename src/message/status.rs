@@ -15,22 +15,23 @@
 // limitations under the License.
 
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 /// Status code of an operation.
 ///
 /// `OK` indicates that the operations has been successful.
 /// All other values indicate errors.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Error)]
-#[repr(u32)]
-#[non_exhaustive]
-pub enum StatusCode {
+///
+/// Servers can send codes that are not listed here, like those of later versions of the protocol.
+#[derive(Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct StatusCode(pub u32);
+
+// Same names as variants of an enum, so they can be used the same way
+#[allow(non_upper_case_globals)]
+impl StatusCode {
     /// Indicates successful completion of the operation.
     ///
     /// internal: `SSH_FX_OK`
-    #[error("Ok")]
-    #[default]
-    Ok = 0,
+    pub const Ok: Self = Self(0);
 
     /// Indicates end-of-file condition.
     ///
@@ -38,50 +39,43 @@ pub enum StatusCode {
     /// and for [`ReadDir`](crate::message::ReadDir) it indicates that no more files are contained in the directory.
     ///
     /// internal: `SSH_FX_EOF`
-    #[error("Eof")]
-    Eof = 1,
+    pub const Eof: Self = Self(1);
 
     /// Returned when a reference is made to a file which should exist but doesn't.
     ///
     /// internal: `SSH_FX_NO_SUCH_FILE`
-    #[error("NoSuchFile")]
-    NoSuchFile = 2,
+    pub const NoSuchFile: Self = Self(2);
 
     /// Returned when the authenticated user does not have sufficient permissions to perform the operation.
     ///
     /// internal: `SSH_FX_PERMISSION_DENIED`
-    #[error("PermissionDenied")]
-    PermissionDenied = 3,
+    pub const PermissionDenied: Self = Self(3);
 
     /// A generic catch-all error message
     ///
     /// It should be returned if an error occurs for which there is no more specific error code defined.
     ///
     /// internal: `SSH_FX_FAILURE`
-    #[error("Failure")]
-    Failure = 4,
+    pub const Failure: Self = Self(4);
 
     /// May be returned if a badly formatted packet or protocol incompatibility is detected.
     ///
     /// internal: `SSH_FX_BAD_MESSAGE`
-    #[error("BadMessage")]
-    BadMessage = 5,
+    pub const BadMessage: Self = Self(5);
 
     /// A pseudo-error which indicates that the client has no connection to the server.
     ///
     /// It can only be generated locally by the client, and MUST NOT be returned by servers.
     ///
     /// internal: `SSH_FX_NO_CONNECTION`
-    #[error("NoConnection")]
-    NoConnection = 6,
+    pub const NoConnection: Self = Self(6);
 
     /// A pseudo-error which indicates that the connection to the server has been lost.
     ///
     /// It can only be generated locally by the client, and MUST NOT be returned by servers.
     ///
     /// internal: `SSH_FX_CONNECTION_LOST`
-    #[error("ConnectionLost")]
-    ConnectionLost = 7,
+    pub const ConnectionLost: Self = Self(7);
 
     /// Indicates that an attempt was made to perform an operation which is not supported for the server
     ///
@@ -90,9 +84,33 @@ pub enum StatusCode {
     /// or it may be returned by the server if the server does not implement an operation.
     ///
     /// internal: `SSH_FX_OP_UNSUPPORTED`
-    #[error("OpUnsupported")]
-    OpUnsupported = 8,
+    pub const OpUnsupported: Self = Self(8);
 }
+
+impl std::fmt::Display for StatusCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match *self {
+            Self::Ok => "Ok",
+            Self::Eof => "Eof",
+            Self::NoSuchFile => "NoSuchFile",
+            Self::PermissionDenied => "PermissionDenied",
+            Self::Failure => "Failure",
+            Self::BadMessage => "BadMessage",
+            Self::NoConnection => "NoConnection",
+            Self::ConnectionLost => "ConnectionLost",
+            Self::OpUnsupported => "OpUnsupported",
+            Self(code) => return write!(f, "StatusCode({code})"),
+        })
+    }
+}
+
+impl std::fmt::Debug for StatusCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, f)
+    }
+}
+
+impl std::error::Error for StatusCode {}
 
 /// Status of an operation.
 ///
@@ -174,6 +192,7 @@ mod test {
             (StatusCode::NoConnection, b"\0\0\0\x06"),
             (StatusCode::ConnectionLost, b"\0\0\0\x07"),
             (StatusCode::OpUnsupported, b"\0\0\0\x08"),
+            (StatusCode(11), b"\0\0\0\x0b"),
         ] {
             encode_decode(code, encoded);
         }

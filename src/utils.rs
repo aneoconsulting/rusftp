@@ -16,6 +16,8 @@
 
 //! Utilities module
 
+use std::borrow::Cow;
+
 use bytes::{Bytes, BytesMut};
 
 pub trait IntoBytes {
@@ -67,5 +69,17 @@ impl IntoBytes for Box<[u8]> {
 impl IntoBytes for &[u8] {
     fn into_bytes(self) -> Bytes {
         Bytes::copy_from_slice(self)
+    }
+}
+
+impl IntoBytes for &String {
+    fn into_bytes(self) -> Bytes {
+        self.as_str().into_bytes()
+    }
+}
+
+impl IntoBytes for Cow<'_, str> {
+    fn into_bytes(self) -> Bytes {
+        Bytes::from(self.into_owned())
     }
 }

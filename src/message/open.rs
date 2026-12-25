@@ -90,7 +90,7 @@ mod test {
     fn encode_success() {
         encode_decode(
             Open {
-                filename: Path("filename".to_owned()),
+                filename: Path::from("filename"),
                 pflags: PFlags::READ | PFlags::CREATE,
                 attrs: Attrs {
                     size: Some(0xa7735),
