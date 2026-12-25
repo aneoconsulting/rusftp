@@ -19,15 +19,17 @@
 use crate::client::{SftpClient, SftpFuture};
 use crate::message::{Handle, Name};
 
-mod close;
 mod stream;
 
 /// Directory accessible remotely with SFTP
+#[derive(Debug)]
 pub struct Dir {
-    client: SftpClient,
-    handle: Option<Handle>,
-    buffer: Option<Name>,
-    pending: Option<SftpFuture<Name>>,
+    pub(super) client: SftpClient,
+    pub(super) handle: Option<Handle>,
+    /// Entries that are not returned yet, in reverse order, or `None` at the end of the directory
+    pub(super) buffer: Option<Name>,
+    pub(super) pending: Option<SftpFuture<Name>>,
+    pub(super) closing: Option<SftpFuture>,
 }
 
 impl Dir {
@@ -46,6 +48,7 @@ impl Dir {
             handle: Some(handle),
             buffer: Some(Default::default()),
             pending: None,
+            closing: None,
         }
     }
 
@@ -58,19 +61,9 @@ impl Dir {
             handle: None,
             buffer: None,
             pending: None,
+            closing: None,
         }
     }
 }
 
 pub static DIR_CLOSED: Dir = Dir::new_closed();
-
-impl std::fmt::Debug for Dir {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Dir")
-            .field("client", &self.client)
-            .field("handle", &self.handle)
-            .field("buffer", &self.buffer)
-            .field("pending", &self.pending.as_ref().map(|_| "..."))
-            .finish()
-    }
-}

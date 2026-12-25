@@ -16,8 +16,9 @@
 
 use std::{future::Future, pin::Pin, task::Poll, task::ready};
 
+use crate::client::close::poll_closing;
 use crate::client::{Error, SftpFuture, SftpReply, SftpRequest};
-use crate::message::{Close, Data, Handle, Write};
+use crate::message::{Data, Handle, Write};
 
 use super::{File, OperationResult, PendingOperation};
 
@@ -128,30 +129,8 @@ impl tokio::io::AsyncWrite for File {
         mut self: Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> Poll<Result<(), std::io::Error>> {
-        // Poll the pending operation, if any
-        let result = match ready!(self.pending.poll(cx)) {
-            OperationResult::Close(close) => close,
-            // The pending operation was not a close, so we must start closing
-            _ => {
-                // Get the current handle, valid only if the file is not closed
-                let Some(handle) = &self.handle else {
-                    return Poll::Ready(Ok(()));
-                };
-                let handle = Handle::clone(handle);
-
-                // Spawn the close future
-                self.pending = PendingOperation::Close(self.client.request(Close { handle }));
-
-                // Try polling immediately
-                if let PendingOperation::Close(pending) = &mut self.pending {
-                    ready!(Pin::new(pending).poll(cx))
-                } else {
-                    unreachable!()
-                }
-            }
-        };
-
-        // Poll is ready
-        Poll::Ready(result.map_err(Into::into))
+        ready!(self.as_mut().poll_flush(cx))?;
+        self.start_close();
+        poll_closing(&mut self.closing, cx).map_err(Into::into)
     }
 }

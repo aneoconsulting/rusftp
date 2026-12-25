@@ -65,13 +65,13 @@ impl Drop for SftpClient {
 }
 
 /// Future for stopping a SftpClient
-pub(super) struct SftpClientStopping<'a> {
+struct SftpClientStopping<'a> {
     client: &'a mut SftpClient,
     request_processor: Option<JoinHandle<()>>,
 }
 
 impl<'a> SftpClientStopping<'a> {
-    pub(super) fn new(client: &'a mut SftpClient) -> SftpClientStopping<'a> {
+    fn new(client: &'a mut SftpClient) -> SftpClientStopping<'a> {
         client.commands = None;
 
         // Try to unwrap the join handle into the future
@@ -97,11 +97,7 @@ impl<'a> SftpClientStopping<'a> {
         }
     }
 
-    pub(super) fn is_stopped(&self) -> bool {
-        self.request_processor.is_none()
-    }
-
-    pub(super) fn forget(mut self) {
+    fn forget(mut self) {
         if self.request_processor.take().is_some() {
             log::trace!("SftpClient dropped while not stopped");
         }

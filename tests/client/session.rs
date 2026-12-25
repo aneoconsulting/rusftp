@@ -46,7 +46,7 @@ async fn sends_while_receiving() {
         for _ in 0..200 {
             match server.recv().await {
                 (id, Message::Read(_)) => server.reply(id, Data::from(vec![0; CHUNK])).await,
-                (id, _) => server.reply(id, StatusCode::Ok.to_status("")).await,
+                (id, _) => server.reply_ok(id).await,
             }
         }
     };
@@ -165,7 +165,7 @@ async fn stop_waits_for_replies() {
     let replies = async {
         let (id, message) = server.recv().await;
         assert!(matches!(message, Message::Remove(_)), "{message:?}");
-        server.reply(id, StatusCode::Ok.to_status("")).await;
+        server.reply_ok(id).await;
     };
     tokio::join!(client.stop(), replies);
 }

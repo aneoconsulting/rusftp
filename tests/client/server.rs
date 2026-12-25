@@ -17,7 +17,7 @@
 //! Scripted SFTP server: each test decides what is replied, and when.
 
 use rusftp::client::SftpClient;
-use rusftp::message::{Message, Version};
+use rusftp::message::{Close, Handle, Message, StatusCode, Version};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
 
 pub struct Server<S> {
@@ -53,6 +53,25 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Server<S> {
         let mut frame = vec![0; length as usize];
         self.stream.read_exact(&mut frame).await.expect("a frame");
         Message::decode_raw(&frame).expect("a valid request")
+    }
+
+    /// Receive the next request and check that it closes `handle`
+    pub async fn recv_close(&mut self, handle: Handle) -> u32 {
+        let (id, message) = self.recv().await;
+        assert_eq!(message, Close { handle }.into());
+        id
+    }
+
+    /// Check that the client sends nothing more
+    pub async fn finish(mut self) {
+        let mut rest = Vec::new();
+        self.stream.read_to_end(&mut rest).await.expect("the end");
+        assert!(rest.is_empty(), "{rest:?}");
+    }
+
+    /// Reply with a successful status to the request `id`
+    pub async fn reply_ok(&mut self, id: u32) {
+        self.reply(id, StatusCode::Ok.to_status("")).await;
     }
 
     /// Reply to the request `id`

@@ -20,6 +20,7 @@ use std::task::{Poll, ready};
 
 use tokio::sync::oneshot;
 
+use crate::client::receiver::{Reply, Request};
 use crate::client::{Error, SftpClient};
 use crate::message::{self, Message, Status, StatusCode};
 
@@ -127,7 +128,7 @@ impl SftpClient {
                 Ok(Message::Status(status)) => SftpFuture::Error(status.into()),
                 Ok(msg) => {
                     let (tx, rx) = oneshot::channel();
-                    match commands.send(super::receiver::Request(msg, tx)) {
+                    match commands.send(Request(msg, tx)) {
                         Ok(()) => SftpFuture::Pending {
                             future: rx,
                             state,
@@ -168,13 +169,23 @@ pub enum SftpFuture<Output = (), State = ()> {
 
     /// Waiting the result from the SFTP server.
     Pending {
-        future: tokio::sync::oneshot::Receiver<Result<Message, Error>>,
+        future: oneshot::Receiver<Reply>,
         state: State,
         f: fn(State, Message) -> Result<Output, Error>,
     },
 
     /// The future has already been polled.
     Polled,
+}
+
+impl<Output, State> std::fmt::Debug for SftpFuture<Output, State> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Error(_) => "Error(...)",
+            Self::Pending { .. } => "Pending(...)",
+            Self::Polled => "Polled",
+        })
+    }
 }
 
 impl<Output, State> Future for SftpFuture<Output, State>
@@ -197,15 +208,14 @@ where
             }
             SftpFuture::Pending { future, .. } => {
                 let result = match ready!(Pin::new(future).poll(cx)) {
-                    Ok(Ok(msg)) => {
+                    Ok(reply) => {
                         let SftpFuture::Pending { state, f, .. } =
                             std::mem::replace(&mut *self, SftpFuture::Polled)
                         else {
                             unreachable!()
                         };
-                        f(state, msg)
+                        reply.into_result().and_then(|msg| f(state, msg))
                     }
-                    Ok(Err(err)) => Err(err),
                     Err(err) => Err(Error::connection_lost(err)),
                 };
 
