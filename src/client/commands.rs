@@ -418,7 +418,7 @@ impl SftpClient {
             }
             .to_request_message(),
             (),
-            |_, msg| Ok(Handle::from_reply_message(msg)?.0),
+            |_, msg| Ok(Data::from_reply_message(msg)?.0),
         )
     }
 
