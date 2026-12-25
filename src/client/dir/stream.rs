@@ -16,7 +16,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::task::ready;
+use std::task::{Poll, ready};
 
 use crate::client::Error;
 use crate::message::{NameEntry, ReadDir, Status, StatusCode};
@@ -29,70 +29,62 @@ impl futures::Stream for Dir {
     fn poll_next(
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<Self::Item>> {
-        // If end of file reached, return None
-        let Some(buffer) = &mut self.buffer else {
-            return std::task::Poll::Ready(None);
-        };
+    ) -> Poll<Option<Self::Item>> {
+        let this = &mut *self;
+        loop {
+            // If end of file reached, return None
+            let Some(buffer) = &mut this.buffer else {
+                return Poll::Ready(None);
+            };
 
-        // If still some entries in the buffer, get next
-        if let Some(entry) = buffer.0.pop() {
-            return std::task::Poll::Ready(Some(Ok(entry)));
-        }
-
-        let result = match &mut self.pending {
-            Some(pending) => {
-                ready!(Pin::new(pending).poll(cx))
+            // If still some entries in the buffer, get next
+            if let Some(entry) = buffer.0.pop() {
+                return Poll::Ready(Some(check_entry(entry)));
             }
-            None => {
-                let Some(handle) = &self.handle else {
-                    // Force end of iteration
-                    self.buffer = None;
-                    return std::task::Poll::Ready(Some(Err(std::io::Error::new(
-                        std::io::ErrorKind::BrokenPipe,
-                        "Dir was closed",
-                    )
-                    .into())));
-                };
 
-                let readdir = self.client.request(ReadDir {
-                    handle: handle.clone(),
-                });
-                let pending = self.pending.insert(readdir);
-
-                ready!(Pin::new(pending).poll(cx))
-            }
-        };
-
-        // Polling has finished, resetting pending
-        self.pending = None;
-
-        // If the read was successful, the buffer will be populated again
-        // Stop the iteration otherwise
-        self.buffer = None;
-
-        let result = match result {
-            Ok(mut entries) => {
-                entries.reverse();
-
-                if let Some(entry) = entries.0.pop() {
-                    self.buffer = Some(entries);
-                    Some(Ok(entry))
-                } else {
-                    Some(Err(std::io::Error::new(
-                        std::io::ErrorKind::UnexpectedEof,
-                        "Found no more directory entries while it was expecting some",
-                    )
-                    .into()))
+            let result = match (&mut this.pending, &this.handle) {
+                (Some(pending), _) => ready!(Pin::new(pending).poll(cx)),
+                (None, Some(handle)) => {
+                    let handle = handle.clone();
+                    this.pending = Some(this.client.request(ReadDir { handle }));
+                    continue;
                 }
-            }
-            Err(Error::Sftp(Status {
-                code: StatusCode::Eof,
-                ..
-            })) => None,
-            Err(err) => Some(Err(err)),
-        };
+                (None, None) => Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "Dir was closed",
+                )
+                .into()),
+            };
 
-        std::task::Poll::Ready(result)
+            // Polling has finished, resetting pending
+            this.pending = None;
+
+            // If the read was successful, the buffer is populated again
+            // Stop the iteration otherwise
+            this.buffer = None;
+            match result {
+                Ok(mut entries) => {
+                    entries.reverse();
+                    this.buffer = Some(entries);
+                }
+                Err(Error::Sftp(Status {
+                    code: StatusCode::Eof,
+                    ..
+                })) => (),
+                Err(err) => return Poll::Ready(Some(Err(err))),
+            }
+        }
     }
+}
+
+/// Refuse the names that would designate a file outside of the directory.
+///
+/// A malicious server could otherwise make a client write anywhere when it copies the directory.
+fn check_entry(entry: NameEntry) -> Result<NameEntry, Error> {
+    if entry.filename.contains('/') {
+        return Err(StatusCode::BadMessage
+            .to_status("Directory entry with a '/' in its name")
+            .into());
+    }
+    Ok(entry)
 }

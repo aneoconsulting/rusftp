@@ -29,6 +29,7 @@ use tokio::{io::AsyncRead, sync::mpsc};
 
 use crate::message::{Init, Message, StatusCode, Version};
 
+mod close;
 mod commands;
 mod dir;
 mod error;
@@ -41,7 +42,6 @@ pub use dir::{DIR_CLOSED, Dir};
 pub use error::Error;
 pub use file::{FILE_CLOSED, File};
 pub use request::{SftpFuture, SftpReply, SftpRequest};
-use stop::SftpClientStopping;
 
 /// SFTP client
 ///

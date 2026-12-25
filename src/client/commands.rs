@@ -15,13 +15,13 @@
 // limitations under the License.
 
 use bytes::Bytes;
-use futures::Future;
+use futures::{Future, TryStreamExt};
 
 use crate::client::{Dir, Error, File, SftpClient, SftpFuture, SftpReply, SftpRequest, StatusCode};
 use crate::message::{
     Attrs, Close, Data, Extended, ExtendedReply, FSetStat, FStat, Handle, LStat, Message, MkDir,
     Name, Open, OpenDir, PFlags, Path, Read, ReadDir, ReadLink, RealPath, Remove, Rename, RmDir,
-    SetStat, Stat, Status, Symlink, Write,
+    SetStat, Stat, Symlink, Write,
 };
 use crate::utils::IntoBytes;
 
@@ -432,7 +432,7 @@ impl SftpClient {
     ///
     /// Each `readdir_handle` returns one or more file names with full file attributes for each file.
     /// The client should call `readdir_handle` repeatedly until it has found the file it is looking for
-    /// or until the server responds with a [`Status`] message indicating an error
+    /// or until the server responds with a [`Status`](crate::message::Status) message indicating an error
     /// (normally `EOF` if there are no more files in the directory).
     /// The client should then close the handle using `close`.
     ///
@@ -466,33 +466,17 @@ impl SftpClient {
     ///
     /// It is safe to cancel the future.
     /// However, the request is actually sent before the future is returned.
-    pub fn readdir(
+    pub fn readdir<P: Into<Path>>(
         &self,
-        path: impl Into<Path>,
-    ) -> impl Future<Output = Result<Name, Error>> + Send + Sync + 'static {
-        let dir = self.request(OpenDir { path: path.into() });
-        let client = self.clone();
-        let mut entries = Name::default();
+        path: P,
+    ) -> impl Future<Output = Result<Name, Error>> + Send + Sync + 'static + use<P> {
+        let dir = self.opendir(path);
 
         async move {
-            let handle = dir.await?;
-
-            loop {
-                match client.readdir_handle(handle.clone()).await {
-                    Ok(mut chunk) => entries.0.append(&mut chunk.0),
-                    Err(Error::Sftp(Status {
-                        code: StatusCode::Eof,
-                        ..
-                    })) => break,
-                    Err(err) => {
-                        _ = client.close(handle).await;
-                        return Err(err);
-                    }
-                }
-            }
-
-            client.close(handle).await?;
-            Ok(entries)
+            let mut dir = dir.await?;
+            let entries = (&mut dir).try_collect().await?;
+            dir.close().await?;
+            Ok(Name(entries))
         }
     }
 

@@ -24,18 +24,47 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::client::Error;
-use crate::message::{LENGTH_SIZE, Message, frame_end};
+use crate::message::{Close, LENGTH_SIZE, Message, Status, frame_end};
 
 /// Minimum size of a read from the stream
 const MIN_READ: usize = 1024;
 
-pub(super) type Response = Result<Message, Error>;
-pub struct Request(pub(super) Message, pub(super) oneshot::Sender<Response>);
+pub struct Request(pub(super) Message, pub(super) oneshot::Sender<Reply>);
+
+/// Reply to a request.
+///
+/// The server keeps a handle open until it is closed,
+/// so a reply that is dropped before it is taken closes the handle it contains.
+pub struct Reply {
+    result: Result<Message, Error>,
+    commands: mpsc::WeakUnboundedSender<Request>,
+}
+
+impl Reply {
+    /// Take the content of the reply. The caller becomes responsible for its handle, if any.
+    pub(super) fn into_result(mut self) -> Result<Message, Error> {
+        std::mem::replace(&mut self.result, Ok(Status::default().into()))
+    }
+}
+
+impl Drop for Reply {
+    fn drop(&mut self) {
+        // Without any client left, the session ends, and the server closes the handles by itself
+        if let Ok(Message::Handle(handle)) = &mut self.result
+            && let Some(commands) = self.commands.upgrade()
+        {
+            let handle = std::mem::take(handle);
+            _ = commands.send(Request(Close { handle }.into(), oneshot::channel().0));
+        }
+    }
+}
 
 pub(super) struct Receiver<S> {
-    onflight: HashMap<u32, oneshot::Sender<Response>>,
+    onflight: HashMap<u32, oneshot::Sender<Reply>>,
     next_id: u32,
     commands: mpsc::UnboundedReceiver<Request>,
+    /// Used by the replies
+    weak_commands: mpsc::WeakUnboundedSender<Request>,
     stream: S,
     /// Part of the current request that is not written yet
     sending: Bytes,
@@ -53,6 +82,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Receiver<S> {
                 // `Version` replies are decoded with the id 0, and `Init` is the first request
                 next_id: 0,
                 commands: rx,
+                weak_commands: tx.downgrade(),
                 stream,
                 sending: Bytes::new(),
                 received: BytesMut::new(),
@@ -74,8 +104,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Receiver<S> {
             }
             Err(err) => {
                 log::debug!("SFTP session failed: {err:?}");
-                for (id, tx) in self.onflight.drain() {
-                    respond(id, tx, Err(Error::connection_lost(&err)));
+                for (id, tx) in std::mem::take(&mut self.onflight) {
+                    self.respond(id, tx, Err(Error::connection_lost(&err)));
                 }
             }
         }
@@ -127,7 +157,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Receiver<S> {
                     self.sending = frame;
                     self.onflight.insert(id, tx);
                 }
-                Err(err) => respond(id, tx, Err(err.into())),
+                Err(err) => self.respond(id, tx, Err(err.into())),
             }
         }
     }
@@ -169,15 +199,19 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Receiver<S> {
             .into());
         };
 
-        respond(id, tx, response);
+        self.respond(id, tx, response);
         Ok(())
     }
-}
 
-/// Answer a request. The content is never logged, as it can be confidential.
-fn respond(id: u32, tx: oneshot::Sender<Response>, response: Response) {
-    log::trace!("Response #{id}: {:?}", response.as_ref().map(Message::kind));
-    if tx.send(response).is_err() {
-        log::debug!("Response #{id} ignored: its request was dropped");
+    /// Answer a request. The content is never logged, as it can be confidential.
+    fn respond(&self, id: u32, tx: oneshot::Sender<Reply>, result: Result<Message, Error>) {
+        log::trace!("Response #{id}: {:?}", result.as_ref().map(Message::kind));
+        let reply = Reply {
+            result,
+            commands: self.weak_commands.clone(),
+        };
+        if tx.send(reply).is_err() {
+            log::debug!("Response #{id} ignored: its request was dropped");
+        }
     }
 }

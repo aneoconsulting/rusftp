@@ -31,7 +31,6 @@ use crate::{
 
 use super::SftpFuture;
 
-mod close;
 mod read;
 mod seek;
 mod write;
@@ -44,10 +43,11 @@ mod write;
 /// The remote file will be closed when all references to it have been dropped.
 #[derive(Debug)]
 pub struct File {
-    client: SftpClient,
-    handle: Option<Arc<Handle>>,
+    pub(super) client: SftpClient,
+    pub(super) handle: Option<Arc<Handle>>,
     offset: u64,
-    pending: PendingOperation,
+    pub(super) pending: PendingOperation,
+    pub(super) closing: Option<SftpFuture>,
 }
 
 impl File {
@@ -66,6 +66,7 @@ impl File {
             handle: Some(Arc::new(handle)),
             offset: 0,
             pending: PendingOperation::None,
+            closing: None,
         }
     }
 
@@ -78,16 +79,12 @@ impl File {
             handle: None,
             offset: 0,
             pending: PendingOperation::None,
+            closing: None,
         }
     }
 }
 
-pub static FILE_CLOSED: File = File {
-    client: SftpClient::new_stopped(),
-    handle: None,
-    offset: 0,
-    pending: PendingOperation::None,
-};
+pub static FILE_CLOSED: File = File::new_closed();
 
 impl File {
     /// Read the attributes (metadata) of the file.
@@ -142,28 +139,18 @@ impl Clone for File {
             handle: self.handle.clone(),
             offset: self.offset,
             pending: PendingOperation::None,
+            closing: None,
         }
     }
 }
 
-enum PendingOperation {
+#[derive(Debug, Default)]
+pub(super) enum PendingOperation {
+    #[default]
     None,
     Read(SftpFuture<Data>),
     Seek(SftpFuture<u64, i64>),
     Write(SftpFuture<usize, usize>),
-    Close(SftpFuture),
-}
-
-impl std::fmt::Debug for PendingOperation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::None => write!(f, "None"),
-            Self::Read(_) => write!(f, "Read(...)"),
-            Self::Seek(_) => write!(f, "Seek(...)"),
-            Self::Write(_) => write!(f, "Write(...)"),
-            Self::Close(_) => write!(f, "Close(...)"),
-        }
-    }
 }
 
 enum OperationResult {
@@ -171,7 +158,6 @@ enum OperationResult {
     Read(Result<Data, Error>),
     Seek(Result<u64, Error>),
     Write(Result<usize, Error>),
-    Close(Result<(), Error>),
 }
 
 impl PendingOperation {
@@ -186,9 +172,6 @@ impl PendingOperation {
             }
             PendingOperation::Write(pending) => {
                 OperationResult::Write(ready!(Pin::new(pending).poll(cx)))
-            }
-            PendingOperation::Close(pending) => {
-                OperationResult::Close(ready!(Pin::new(pending).poll(cx)))
             }
         };
 
