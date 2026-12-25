@@ -47,8 +47,8 @@ mod test {
     fn encode_success() {
         encode_decode(
             Rename {
-                old_path: Path("old".to_owned()),
-                new_path: Path("new".to_owned()),
+                old_path: Path::from("old"),
+                new_path: Path::from("new"),
             },
             RENAME_VALID,
         );

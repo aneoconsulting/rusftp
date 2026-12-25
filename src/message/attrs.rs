@@ -15,6 +15,7 @@
 // limitations under the License.
 
 use bitflags::bitflags;
+use bytes::Bytes;
 use serde::{Deserialize, Serialize, ser::SerializeTuple};
 
 /// Attributes of a file or a directory.
@@ -89,24 +90,41 @@ bitflags! {
         /// Special Readable
         const SR = 0x0800;
 
-        // File type
-        /// FIFO (pipe)
-        const FIFO = 0x1000;
-        /// Character device
-        const CHR = 0x2000;
-        /// Directory
-        const DIR = 0x4000;
-        /// ???
-        const NAM = 0x5000;
-        /// Block device
-        const BLK = 0x6000;
-        /// Regular file
-        const REG = 0x8000;
-        /// Symbolic link
-        const LNK = 0xA000;
-        /// UNIX Socket
-        const SOCK = 0xC000;
+        // The other bits are the type of the file, see `Permisions::file_type`
+        const _ = !0;
     }
+}
+
+impl Permisions {
+    /// Type of the file
+    pub const fn file_type(self) -> FileType {
+        FileType(self.bits() & FileType::MASK)
+    }
+}
+
+/// Type of a file, from the mode bits of its [`Permisions`].
+///
+/// It is a number and not a set of flags, so it must be compared as a whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileType(u32);
+
+impl FileType {
+    const MASK: u32 = 0xF000;
+
+    /// FIFO (pipe)
+    pub const FIFO: Self = Self(0x1000);
+    /// Character device
+    pub const CHR: Self = Self(0x2000);
+    /// Directory
+    pub const DIR: Self = Self(0x4000);
+    /// Block device
+    pub const BLK: Self = Self(0x6000);
+    /// Regular file
+    pub const REG: Self = Self(0x8000);
+    /// Symbolic link
+    pub const LNK: Self = Self(0xA000);
+    /// UNIX Socket
+    pub const SOCK: Self = Self(0xC000);
 }
 
 /// Owner information of the file.
@@ -142,6 +160,10 @@ bitflags! {
         const Perms = 0x00000004;
         /// internal: `SSH_FILEXFER_ATTR_ACMODTIME`
         const Time = 0x00000008;
+        /// Vendor specific attributes, which are ignored
+        ///
+        /// internal: `SSH_FILEXFER_ATTR_EXTENDED`
+        const Extended = 0x80000000;
     }
 }
 
@@ -197,7 +219,7 @@ impl<'de> Deserialize<'de> for Attrs {
             fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
                 write!(
                     formatter,
-                    "a flag, a size, an owner pair, a perm flag, and a time pair"
+                    "a flag, a size, an owner pair, a perm flag, a time pair, and extended pairs"
                 )
             }
 
@@ -232,12 +254,15 @@ impl<'de> Deserialize<'de> for Attrs {
                 } else {
                     let () = next!(seq, "attr_time");
                 }
+                if !(attr_flags & AttrFlags::Extended).is_empty() {
+                    let _: Vec<(Bytes, Bytes)> = next!(seq, "attr_extended");
+                }
 
                 Ok(attrs)
             }
         }
 
-        deserializer.deserialize_tuple(5, Visitor)
+        deserializer.deserialize_tuple(6, Visitor)
     }
 }
 
@@ -245,10 +270,11 @@ impl<'de> Deserialize<'de> for Attrs {
 mod test {
     use crate::{
         message::test_utils::{ATTRS_VALID, encode_decode, fail_decode},
-        wire::Error,
+        wire::{Error, SftpDecoder},
     };
 
-    use super::Attrs;
+    use super::{Attrs, FileType, Permisions};
+    use serde::Deserialize;
 
     #[test]
     fn encode_success() {
@@ -269,5 +295,24 @@ mod test {
             fail_decode::<Attrs>(b"\0\0\x01\0"),
             Error::Custom("invalid attr".to_string())
         );
+    }
+
+    #[test]
+    fn extended_attributes_are_ignored() {
+        let encoded = b"\x80\0\0\x04\0\0\x81\xa4\0\0\0\x01\0\0\0\x03key\0\0\0\x05value\0\0\0\x2a";
+        let mut decoder = SftpDecoder::new(encoded);
+
+        let attrs = Attrs::deserialize(&mut decoder).unwrap();
+        assert_eq!(attrs.perms, Some(Permisions::from_bits_retain(0o100644)));
+        // What follows the attributes is not affected
+        assert_eq!(u32::deserialize(&mut decoder).unwrap(), 42);
+    }
+
+    #[test]
+    fn file_type_is_not_a_set_of_flags() {
+        let link = Permisions::from_bits_retain(0o120777);
+        assert_eq!(link.file_type(), FileType::LNK);
+        assert_ne!(link.file_type(), FileType::REG);
+        assert!(link.contains(Permisions::UR));
     }
 }

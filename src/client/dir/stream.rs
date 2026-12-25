@@ -81,7 +81,7 @@ impl futures::Stream for Dir {
 ///
 /// A malicious server could otherwise make a client write anywhere when it copies the directory.
 fn check_entry(entry: NameEntry) -> Result<NameEntry, Error> {
-    if entry.filename.contains('/') {
+    if entry.filename.contains(&b'/') {
         return Err(StatusCode::BadMessage
             .to_status("Directory entry with a '/' in its name")
             .into());

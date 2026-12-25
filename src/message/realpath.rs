@@ -36,17 +36,17 @@ pub struct RealPath {
 mod test {
     use crate::message::{
         Path,
-        test_utils::{BYTES_INVALID, BYTES_VALID, encode_decode, fail_decode},
+        test_utils::{BYTES_INVALID, encode_decode, fail_decode, paths_valid},
     };
 
     use super::RealPath;
 
     #[test]
     fn encode_success() {
-        for (bytes, encoded) in BYTES_VALID {
+        for (bytes, encoded) in paths_valid() {
             encode_decode(
                 RealPath {
-                    path: Path(bytes.to_owned()),
+                    path: Path::from(bytes),
                 },
                 encoded,
             );

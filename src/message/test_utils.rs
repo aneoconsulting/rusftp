@@ -50,6 +50,13 @@ pub(crate) const BYTES_VALID: [(&str, &[u8]); 8] = [
     ),
 ];
 
+/// Paths cannot contain NUL bytes
+pub(crate) fn paths_valid() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    BYTES_VALID
+        .into_iter()
+        .filter(|(bytes, _)| !bytes.contains('\0'))
+}
+
 pub(crate) const BYTES_INVALID: [(&[u8], Error); 2] = [
     (b"" as &[u8], Error::NotEnoughData),
     (b"\0\0\0\x01", Error::NotEnoughData),

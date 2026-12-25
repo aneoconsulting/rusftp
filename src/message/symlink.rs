@@ -47,8 +47,8 @@ mod test {
     fn encode_success() {
         encode_decode(
             Symlink {
-                link_path: Path("link".to_owned()),
-                target_path: Path("target".to_owned()),
+                link_path: Path::from("link"),
+                target_path: Path::from("target"),
             },
             SYMLINK_VALID,
         );
