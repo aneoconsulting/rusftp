@@ -30,6 +30,9 @@ impl SftpClient {
     /// If the client is not the last one, or the client was already stopped,
     /// The future will return immediately.
     ///
+    /// The session closes once all its requests have been answered.
+    /// If the server may never answer, use [`abort()`](Self::abort) instead.
+    ///
     /// # Cancel safety
     ///
     /// The stopping request is done before returning the future.
@@ -37,6 +40,16 @@ impl SftpClient {
     /// to wait that the client has actually stopped.
     pub fn stop(&mut self) -> impl Future<Output = ()> + Drop + Send + Sync + '_ {
         SftpClientStopping::new(self)
+    }
+
+    /// End the SFTP session immediately, for all the clients that share it.
+    ///
+    /// The requests that are not answered yet fail with
+    /// [`ConnectionLost`](crate::message::StatusCode::ConnectionLost).
+    pub fn abort(&self) {
+        if let Some(request_processor) = &self.request_processor {
+            request_processor.abort();
+        }
     }
 
     /// Check whether the client is stopped.

@@ -21,4 +21,5 @@
 
 mod read;
 mod server;
+mod session;
 mod ssh;

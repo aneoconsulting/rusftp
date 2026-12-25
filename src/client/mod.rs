@@ -20,6 +20,7 @@
 
 use std::sync::Arc;
 
+use futures::future::{Either, select};
 use russh::ChannelStream;
 use russh::{Channel, client::Msg};
 use tokio::io::AsyncWrite;
@@ -96,31 +97,31 @@ impl SftpClient {
 
     /// Creates a new client from a stream ([`AsyncRead`] + [`AsyncWrite`]).
     pub async fn with_stream(
-        mut stream: impl AsyncRead + AsyncWrite + Unpin + Send + Sync + 'static,
+        stream: impl AsyncRead + AsyncWrite + Unpin + Send + Sync + 'static,
     ) -> Result<Self, Error> {
-        // Init SFTP handshake
-        receiver::write_msg(
-            &mut stream,
-            Message::Init(Init {
-                version: 3,
-                extensions: Default::default(),
-            }),
-            3,
-        )
-        .await?;
+        let (receiver, commands) = receiver::Receiver::new(stream);
+        let mut client = Self {
+            commands: Some(commands),
+            request_processor: None,
+        };
 
-        match receiver::read_msg(&mut stream).await? {
-            // Valid response: continue
-            (
-                _,
-                Message::Version(Version {
-                    version: 3,
-                    extensions: _,
-                }),
-            ) => (),
+        // The session runs in place during the handshake, so it ends if the handshake is cancelled
+        let init = client.request(Message::Init(Init {
+            version: 3,
+            extensions: Default::default(),
+        }));
+        let (version, session) = match select(init, Box::pin(receiver.run())).await {
+            Either::Left((version, session)) => (version?, session),
+            // The session has failed, and the request has been answered with the reason
+            Either::Right(((), init)) => {
+                init.await?;
+                return Err(Error::connection_lost("no handshake"));
+            }
+        };
 
-            // Invalid responses: abort
-            (_, Message::Version(_)) => {
+        match version {
+            Message::Version(Version { version: 3, .. }) => (),
+            Message::Version(_) => {
                 return Err(StatusCode::BadMessage
                     .to_status("Invalid sftp version")
                     .into());
@@ -130,13 +131,8 @@ impl SftpClient {
             }
         }
 
-        let (receiver, tx) = receiver::Receiver::new(stream);
-        let request_processor = tokio::spawn(receiver.run());
-
-        Ok(Self {
-            commands: Some(tx),
-            request_processor: Some(Arc::new(request_processor)),
-        })
+        client.request_processor = Some(Arc::new(tokio::spawn(session)));
+        Ok(client)
     }
 }
 

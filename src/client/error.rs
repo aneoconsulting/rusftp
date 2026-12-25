@@ -38,6 +38,15 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
+impl Error {
+    /// The session ended before the request was answered
+    pub(super) fn connection_lost(reason: impl std::fmt::Display) -> Self {
+        StatusCode::ConnectionLost
+            .to_status(format!("SFTP session ended: {reason}"))
+            .into()
+    }
+}
+
 impl From<russh::Error> for Error {
     fn from(value: russh::Error) -> Self {
         match value {
@@ -64,8 +73,8 @@ impl From<Error> for std::io::Error {
                     StatusCode::PermissionDenied => std::io::ErrorKind::PermissionDenied,
                     StatusCode::Failure => std::io::ErrorKind::Other,
                     StatusCode::BadMessage => std::io::ErrorKind::InvalidData,
-                    StatusCode::NoConnection => std::io::ErrorKind::Other,
-                    StatusCode::ConnectionLost => std::io::ErrorKind::Other,
+                    StatusCode::NoConnection => std::io::ErrorKind::NotConnected,
+                    StatusCode::ConnectionLost => std::io::ErrorKind::ConnectionReset,
                     StatusCode::OpUnsupported => std::io::ErrorKind::Unsupported,
                 };
 
