@@ -169,3 +169,22 @@ async fn stop_waits_for_replies() {
     };
     tokio::join!(client.stop(), replies);
 }
+
+#[test]
+fn decode_incomplete_or_too_large_frame() {
+    use rusftp::{message::Remove, wire::Error};
+
+    let remove = Message::from(Remove {
+        path: "file".into(),
+    });
+    let frame = remove.encode(1).unwrap();
+    assert_eq!(Message::decode(&frame).unwrap(), (1, remove));
+
+    for len in 0..frame.len() {
+        let err = Message::decode(&frame[..len]).unwrap_err();
+        assert_eq!(err.inner, Error::NotEnoughData);
+    }
+
+    let err = Message::decode(b"\x7f\xff\xff\xff").unwrap_err();
+    assert_eq!(err.inner, Error::FrameTooLarge);
+}
