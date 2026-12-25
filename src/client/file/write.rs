@@ -14,13 +14,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::{future::Future, pin::Pin, task::Poll, task::ready};
+use std::{pin::Pin, task::Poll, task::ready};
 
 use crate::client::close::poll_closing;
 use crate::client::{Error, SftpFuture, SftpReply, SftpRequest};
 use crate::message::{Data, Handle, Write};
 
-use super::{File, OperationResult, PendingOperation};
+use super::{Completed, File, PendingOperation};
 
 impl File {
     /// Write to a portion of the file.
@@ -58,77 +58,41 @@ impl tokio::io::AsyncWrite for File {
         cx: &mut std::task::Context<'_>,
         buf: &[u8],
     ) -> Poll<std::io::Result<usize>> {
-        // Poll the pending operation, if any
-        let result = match ready!(self.pending.poll(cx)) {
-            OperationResult::Write(write) => write,
-            // The pending operation was not a write, so we must start writing
-            _ => {
-                // Get the current handle, valid only if the file is not closed
-                let Some(handle) = &self.handle else {
-                    return Poll::Ready(Err(std::io::Error::new(
-                        std::io::ErrorKind::BrokenPipe,
-                        "File was closed",
-                    )));
-                };
-                let handle = Handle::clone(handle);
-                let length = buf.len().min(32768); // write at most 32K
-
-                // Spawn the write future
-                self.pending = PendingOperation::Write(
-                    self.client.request_with(
-                        Write {
-                            handle,
-                            offset: self.offset,
-                            data: buf[0..length].to_owned().into(),
-                        }
-                        .to_request_message(),
-                        length,
-                        |length, msg| {
-                            <()>::from_reply_message(msg)?;
-                            Ok(length)
-                        },
-                    ),
-                );
-
-                // Try polling immediately
-                if let PendingOperation::Write(pending) = &mut self.pending {
-                    ready!(Pin::new(pending).poll(cx))
-                } else {
-                    unreachable!()
-                }
+        loop {
+            // If the data does not come from `buf`, its write was cancelled, and `buf` is not sent yet
+            if let Completed::Write(data) = ready!(self.poll_pending(cx))?
+                && buf.starts_with(&data)
+                && buf.is_empty() == data.is_empty()
+            {
+                return Poll::Ready(Ok(data.len()));
             }
-        };
 
-        // Poll is ready, adjust the offset according to the number of bytes written
-        match result {
-            Ok(len) => {
-                self.offset += len as u64;
-                std::task::Poll::Ready(Ok(len))
-            }
-            Err(err) => Poll::Ready(Err(err.into())),
+            let data = Data::from(&buf[..buf.len().min(32768)]); // write at most 32K
+            let write = Write {
+                handle: self.open_handle()?,
+                offset: self.offset,
+                data: data.clone(),
+            };
+            self.pending = PendingOperation::Write(self.client.request_with(
+                write.to_request_message(),
+                data,
+                |data, msg| <()>::from_reply_message(msg).map(|()| data),
+            ));
         }
     }
 
     fn poll_flush(
-        mut self: std::pin::Pin<&mut Self>,
+        mut self: Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> Poll<std::io::Result<()>> {
-        match ready!(self.pending.poll(cx)) {
-            OperationResult::Write(Ok(len)) => {
-                self.pending = PendingOperation::None;
-                self.offset += len as u64;
-
-                Poll::Ready(Ok(()))
-            }
-            OperationResult::Write(Err(err)) => Poll::Ready(Err(err.into())),
-            _ => Poll::Ready(Ok(())),
-        }
+        ready!(self.poll_pending(cx))?;
+        Poll::Ready(Ok(()))
     }
 
     fn poll_shutdown(
         mut self: Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
-    ) -> Poll<Result<(), std::io::Error>> {
+    ) -> Poll<std::io::Result<()>> {
         ready!(self.as_mut().poll_flush(cx))?;
         self.start_close();
         poll_closing(&mut self.closing, cx).map_err(Into::into)

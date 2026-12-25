@@ -14,14 +14,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::{future::Future, pin::Pin, task::Poll, task::ready};
+use std::task::{Poll, ready};
 
 use bytes::Bytes;
 
 use crate::client::{Error, SftpFuture};
 use crate::message::{Handle, Read, Status, StatusCode};
 
-use super::{File, OperationResult, PendingOperation};
+use super::{Completed, File, PendingOperation};
 
 impl File {
     /// Read a portion of the file.
@@ -59,48 +59,29 @@ impl tokio::io::AsyncRead for File {
         cx: &mut std::task::Context<'_>,
         buf: &mut tokio::io::ReadBuf<'_>,
     ) -> Poll<std::result::Result<(), std::io::Error>> {
-        // Poll the pending operation, if any
-        let result = match ready!(self.pending.poll(cx)) {
-            OperationResult::Read(read) => read,
-            // The pending operation was not a read, so we must start reading
-            _ => {
-                // Get the current handle, valid only if the file is not closed
-                let Some(handle) = &self.handle else {
-                    return Poll::Ready(Err(std::io::Error::new(
-                        std::io::ErrorKind::BrokenPipe,
-                        "File was closed",
-                    )));
-                };
-                let handle = Handle::clone(handle);
-
-                // Spawn the read future
-                self.pending = PendingOperation::Read(self.client.request(Read {
-                    handle,
-                    offset: self.offset,
-                    length: buf.remaining().min(32768) as u32, // read at most 32K
-                }));
-
-                // Try polling immediately
-                if let PendingOperation::Read(pending) = &mut self.pending {
-                    ready!(Pin::new(pending).poll(cx))
-                } else {
-                    unreachable!()
+        loop {
+            match ready!(self.poll_pending(cx))? {
+                Completed::Read(Ok(data)) => {
+                    // The request can come from a cancelled read with a larger buffer.
+                    // What does not fit will be read again.
+                    let length = data.len().min(buf.remaining());
+                    buf.put_slice(&data[..length]);
+                    self.offset += length as u64;
+                    return Poll::Ready(Ok(()));
                 }
+                Completed::Read(Err(Error::Sftp(Status {
+                    code: StatusCode::Eof,
+                    ..
+                }))) => return Poll::Ready(Ok(())),
+                Completed::Read(Err(err)) => return Poll::Ready(Err(err.into())),
+                Completed::Nothing | Completed::Write(_) => (),
             }
-        };
 
-        // Poll is ready, write to the buffer if it is a success
-        match result {
-            Ok(data) => {
-                buf.put_slice(&data);
-                self.offset += data.len() as u64;
-                std::task::Poll::Ready(Ok(()))
-            }
-            Err(Error::Sftp(Status {
-                code: StatusCode::Eof,
-                ..
-            })) => std::task::Poll::Ready(Ok(())),
-            Err(err) => Poll::Ready(Err(err.into())),
+            self.pending = PendingOperation::Read(self.client.request(Read {
+                handle: self.open_handle()?,
+                offset: self.offset,
+                length: buf.remaining().min(32768) as u32, // read at most 32K
+            }));
         }
     }
 }
