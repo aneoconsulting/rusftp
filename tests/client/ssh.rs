@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use rusftp::client::SftpClient;
+use rusftp::client::{Error, SftpClient};
 use rusftp::message::{Attrs, Message};
 use rusftp::russh::{
     self, Channel, ChannelId,
@@ -26,6 +26,8 @@ use rusftp::russh::{
     keys::{PublicKeyOrCertificate, ssh_key::private::Ed25519Keypair},
     server::{Auth, ChannelOpenHandle, Msg, Session, run_stream},
 };
+
+use tokio::sync::Notify;
 
 use crate::server::Server;
 
@@ -39,10 +41,19 @@ impl russh::client::Handler for ClientHandler {
     }
 }
 
-/// SSH server that answers a single `stat` on its SFTP channel
-#[derive(Default)]
+/// How the server answers to the request of the SFTP subsystem
+enum Subsystem {
+    /// Accept it, and answer a single `stat`
+    Accept,
+    Refuse,
+    Ignore,
+}
+
 struct ServerHandler {
+    subsystem: Subsystem,
     channel: Option<Channel<Msg>>,
+    requested: Arc<Notify>,
+    closed: Arc<Notify>,
 }
 
 impl russh::server::Handler for ServerHandler {
@@ -70,7 +81,12 @@ impl russh::server::Handler for ServerHandler {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         assert_eq!(name, "sftp");
-        session.channel_success(id)?;
+        self.requested.notify_one();
+        match self.subsystem {
+            Subsystem::Accept => session.channel_success(id)?,
+            Subsystem::Refuse => return session.channel_failure(id),
+            Subsystem::Ignore => return Ok(()),
+        }
 
         let channel = self.channel.take().expect("an open channel");
         tokio::spawn(async move {
@@ -79,6 +95,11 @@ impl russh::server::Handler for ServerHandler {
             assert!(matches!(message, Message::Stat(_)), "{message:?}");
             server.reply(id, attrs()).await;
         });
+        Ok(())
+    }
+
+    async fn channel_close(&mut self, _: ChannelId, _: &mut Session) -> Result<(), Self::Error> {
+        self.closed.notify_one();
         Ok(())
     }
 }
@@ -90,26 +111,69 @@ fn attrs() -> Attrs {
     }
 }
 
-#[tokio::test]
-async fn stat_over_ssh() {
+struct Connection {
+    ssh: russh::client::Handle<ClientHandler>,
+    /// The SFTP subsystem has been requested
+    requested: Arc<Notify>,
+    /// The channel has been closed by the client
+    closed: Arc<Notify>,
+}
+
+async fn connect(subsystem: Subsystem) -> Connection {
+    let requested = Arc::new(Notify::new());
+    let closed = Arc::new(Notify::new());
+    let handler = ServerHandler {
+        subsystem,
+        channel: None,
+        requested: requested.clone(),
+        closed: closed.clone(),
+    };
     let mut config = russh::server::Config::default();
     config.keys.push(Ed25519Keypair::from_seed(&[1; 32]).into());
+
     let (client, server) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
-        let session = run_stream(Arc::new(config), server, ServerHandler::default()).await;
+        let session = run_stream(Arc::new(config), server, handler).await;
         session.expect("a valid SSH handshake").await
     });
 
     let mut ssh = connect_stream(Default::default(), client, ClientHandler)
         .await
         .unwrap();
-    assert!(
-        ssh.authenticate_password("user", "pass")
-            .await
-            .unwrap()
-            .success()
-    );
+    let auth = ssh.authenticate_password("user", "pass").await.unwrap();
+    assert!(auth.success());
 
-    let sftp = SftpClient::new(&ssh).await.unwrap();
+    Connection {
+        ssh,
+        requested,
+        closed,
+    }
+}
+
+#[tokio::test]
+async fn stat_over_ssh() {
+    let connection = connect(Subsystem::Accept).await;
+    let sftp = SftpClient::new(&connection.ssh).await.unwrap();
     assert_eq!(sftp.stat("file").await.unwrap(), attrs());
+}
+
+#[tokio::test]
+async fn refused_subsystem() {
+    let connection = connect(Subsystem::Refuse).await;
+    let result = SftpClient::new(&connection.ssh).await;
+    assert!(
+        matches!(result, Err(Error::Ssh(russh::Error::RequestDenied))),
+        "{result:?}"
+    );
+    connection.closed.notified().await;
+}
+
+#[tokio::test]
+async fn cancelled_subsystem_request() {
+    let connection = connect(Subsystem::Ignore).await;
+    tokio::select! {
+        result = SftpClient::new(&connection.ssh) => panic!("{result:?}"),
+        () = connection.requested.notified() => (),
+    }
+    connection.closed.notified().await;
 }

@@ -48,6 +48,18 @@ At least one of them must be enabled. If both are enabled, `aws-lc-rs` is used.
 
 `ring` does not support x86 targets without SSE2 (eg: `i586-unknown-linux-gnu`).
 
+# Performance
+
+Enable `nodelay` in the configuration of `russh`, which disables it by default:
+
+```rust
+let mut config = russh::client::Config::default();
+config.nodelay = true;
+```
+
+Otherwise, sequential reads wait for the delayed acknowledgments of the server,
+and are several times slower than with `rusftp` 0.2.
+
 # Features
 
 - [x] Client
