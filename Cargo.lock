@@ -1364,6 +1364,7 @@ dependencies = [
 name = "rusftp"
 version = "0.3.0"
 dependencies = [
+ "aws-lc-rs",
  "bitflags",
  "bytes",
  "env_logger",

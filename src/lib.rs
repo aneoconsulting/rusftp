@@ -40,6 +40,10 @@
 
 pub use russh;
 
+// Dependency used only to select its features
+#[cfg(feature = "aws-lc-rs")]
+use aws_lc_rs as _;
+
 pub mod client;
 pub mod message;
 pub mod wire;
